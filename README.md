@@ -1,16 +1,20 @@
-# RoomDial 1.0
+# RoomDial Plus
 
 Turn a spare Android phone into a landscape display for Spotify, Philips Hue and a retro selfie camera. RoomDial follows playback on your existing speaker. Keep your usual music source connected to it.
+
+This project all started because me and my roommates got two prepaid Android phones for $30 *(total)* at our local Kroger and I'd rather do **anything** but my homework. If you somehow fall into the very specific niche of:
+1. Having a cheap unused Android phone or two that you're okay with gluing to the wall
+2. Owning Philips Hue lights with a Hue Bridge and are annoyed with not having a manual switch <sub>(since you're too stubborn to pay $30 for an official switch from Philips, and taking out your own phone all the time is a hassle)</sub>
+3. Loving the design of the Spotify Car Thing and wished you had one before it got discontinued
+4. Hosting parties where you think having a little old-school filtered selfie cam is cool
+5. Being reasonably competent with technology
+
+**Then this is exactly what you need.**
+<sub>Also if you wanna just nab one of these functions and add your own tiles, feel free to fork the repo.</sub>
 
 **Android 9+** · **Desktop preview** · [Privacy](PRIVACY.md) · [MIT license](LICENSE)
 
 ![Standard view with Blue Hour artwork, a highlighted lyric, spectrum and playback controls](docs/standard.png)
-
-## Install or upgrade
-
-The release ZIP includes the signed **RoomDial.apk**, the Android Studio project and the PC preview. If you use the multifunction 0.14 build, open the APK on your phone and tap **Update** to keep your local settings. The app ID is `dev.roomdial.app` and the version code is 100. Keep Android System WebView current.
-
-The separately built Spotify-only APK has a different signing certificate. Android will reject an in-place update between those builds. If that happens, keep your installation intact. To preserve its local data, build this source with the key used for that installation. Uninstalling removes profiles, local imports and preferences. Signing keys are excluded from this project.
 
 ## Navigate the display
 
