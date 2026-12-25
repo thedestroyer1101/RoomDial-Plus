@@ -6,9 +6,81 @@ const tracks=[
  {id:'a',name:'Night Drive',artists:[{name:'Lena Vale'}],album:{name:'Afterglow',release_date:'2025',images:[{url:'dusk.webp'}]},duration_ms:228000},
  {id:'b',name:'Blue Hour',artists:[{name:'Elliot Park'}],album:{name:'Still Water',release_date:'2026',images:[{url:'lake.webp'}]},duration_ms:204000}
 ];
+// One OAuth grant per named listener, even when a developer app is shared.
+const credentials=['client','access','refresh','until','blocked','quota'];
+const accounts=JSON.parse(store.spotifyProfiles||'[]');
+let active=accounts.find(p=>p.key===store.spotifyActive), editing=null;
+function persist(){store.spotifyProfiles=JSON.stringify(accounts)}
+if(!store.spotifyProfiles&&store.client&&store.refresh){
+ active={key:'original',name:'My Spotify'};
+ for(const k of credentials)active[k]=store[k];
+ accounts.push(active);persist();store.spotifyActive=active.key;
+}
+if(store.spotifyProfiles)for(const k of credentials)delete store[k];
+let sp=active||{};
+function editor(p){
+ editing=p;
+ $('profileForm').hidden=false;
+ $('nickname').value=p?.name||'';
+ $('client').value=p?.client||'';
+ $('remove').hidden=$('rename').hidden=!p;
+ $('remove').textContent='Remove';
+ $('login').textContent=p?'Reconnect':'Connect';
+ $('nickname').focus();
+}
+function profiles(){
+ $('listeners').replaceChildren();
+ for(const p of accounts){
+   const row=document.createElement('div');row.className='row listener';
+   const pick=document.createElement('button'),edit=document.createElement('button');
+   pick.textContent=p.name;
+   if(live&&p===active){pick.className='selected';pick.setAttribute('aria-current','true')}
+   pick.onclick=()=>{delete store.pending;activate(p)};
+   edit.textContent='Edit';edit.setAttribute('aria-label','Edit '+p.name);
+   edit.onclick=()=>editor(p);
+   row.append(pick,edit);$('listeners').append(row)
+ }
+ $('profileForm').hidden=true;editing=null;
+}
+function activate(p){
+ active=sp=p;store.spotifyActive=p.key;
+ limited=Number(sp.blocked||0);
+ $('device').textContent='';$('up').hidden=true;$('art').dataset.src='';
+ useLive();
+ if(!$('lights').hidden)$('switchpage').click();
+ msg('Spotify · '+p.name)
+}
+function listenerName(){
+ const name=$('nickname').value.trim();
+ if(!name||accounts.some(p=>p!==editing&&p.name.toLowerCase()===name.toLowerCase())){
+   msg('Choose a unique profile name');return ''
+ }
+ return name
+}
+$('addListener').onclick=()=>editor(null);
+$('cancelProfile').onclick=profiles;
+$('rename').onclick=()=>{
+ const name=listenerName();if(!name)return;
+ editing.name=name;persist();profiles();badge()
+};
+$('remove').onclick=()=>{
+ if($('remove').textContent==='Remove'){$('remove').textContent='Confirm removal';return}
+ delete store.pending;
+ const removed=editing;
+ accounts.splice(accounts.indexOf(removed),1);persist();
+ if(active===removed){
+   active=null;sp={};delete store.spotifyActive;limited=0;
+   $('device').textContent='';uiDemo();openPanel()
+ }
+ profiles();msg('Removed '+removed.name+' from this display')
+};
+function badge(){
+ $('source').textContent=live&&active?'Spotify · '+active.name:'DEMO'
+}
+
 let live=store.live==='1',index=0,item=null,playing=false,base=0,at=now(),repeat='off',shuffle=false;
 let dragging=false,accent='#ff9874',upcoming='',queueAsked=false,toastID,pausedSince=now(),sleeping=false;
-let session=0, timer,tokenTask,reading=false,writing=false,limited=Number(store.blocked||0);
+let session=0, timer,tokenTask,reading=false,writing=false,limited=Number(sp.blocked||0);
 let minimal=store.minimal==='1';
 let mic=null,context,analyser,bins,edges,pendingMic=false;
 function msg(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastID);toastID=setTimeout(()=>$('toast').hidden=true,3500)}
@@ -46,7 +118,7 @@ function theme(h,s){
 }
 function cover(src){
  const old=$('art');old.style.opacity='.25';
- if(!src){old.style.opacity='0';theme(222,16);return}
+ if(!src){old.dataset.src='';old.style.opacity='0';theme(222,16);return}
  let im=new Image();
  if(src.startsWith('https:'))im.crossOrigin='anonymous';
  im.onload=()=>{
@@ -86,12 +158,13 @@ function update(song,on,pos,mode,mix){
  $('play').setAttribute('aria-label',playing?'Pause':'Play');
  $('shuffle').classList.toggle('on',shuffle);$('repeat').classList.toggle('on',repeat!=='off');
  $('one').hidden=repeat!=='track';
- for(const button of document.querySelectorAll('nav button,#seek'))button.disabled=!item;
+ for(const button of document.querySelectorAll('main:first-of-type nav button,#seek'))button.disabled=!item;
  $('label').textContent=playing?'NOW PLAYING':item?'PAUSED':'STANDBY';
- $('source').textContent=live?'Spotify':'DEMO';
+ badge();
 }
 function demoTrack(i,pos=0,on=true){index=(i+tracks.length)%tracks.length;update(tracks[index],on,pos,repeat,shuffle)}
 function uiDemo(){
+ cancelLookups();
  live=false;store.live='0';session++;clearTimeout(timer);reading=writing=false;tokenTask=null;
  repeat='off';shuffle=false;demoTrack(0,102000);setStatus('Silent demo · Two sample covers. No music playback.');closePanel()
 }
@@ -121,11 +194,11 @@ async function command(id,v){
   await api('/'+paths[id],['next','prev'].includes(id)?'POST':'PUT');
   if(session!==gen)return;
   if(id!=='next'&&id!=='prev')update(item,id==='play'?!playing:playing,id==='seek'?v:position(),id==='repeat'?rep:repeat,id==='shuffle'?!shuffle:shuffle);
- }catch(e){msg(e.message)}finally{if(gen===session){writing=false;plan(750)}}
+ }catch(e){if(gen===session)msg(e.message)}finally{if(gen===session){writing=false;plan(750)}}
 }
 // The microphone feeds only the local analyser. There is no playback or upload node.
 const cv=$('bars'),ctx=cv.getContext('2d'),N=80,levels=new Float32Array(N);
-function resize(){cv.width=Math.max(1,Math.floor(cv.clientWidth*Math.min(2,devicePixelRatio)));cv.height=Math.max(1,Math.floor($('sound').clientHeight*Math.min(2,devicePixelRatio)));marquee();upMarquee()}
+function resize(){cv.width=Math.max(1,Math.floor(cv.clientWidth*Math.min(2,devicePixelRatio)));cv.height=Math.max(1,Math.floor($('sound').clientHeight*Math.min(2,devicePixelRatio)));marquee();upMarquee();if(currentCue)fitLine()}
 window.addEventListener('resize',resize);resize();
 window.releaseMic=function(){
  if(mic)mic.getTracks().forEach(t=>t.stop());
@@ -189,8 +262,8 @@ function spectrum(t){
 }
 let lastDraw=0,lastClock='';
 function tick(t){
- if(document.hidden)return;
- if(!playing && $('idle').checked && now()-pausedSince>120000 && $('shade').hidden){
+ if(document.hidden||$('music').hidden)return;
+ if($('lights').hidden && $('selfie').hidden && !playing && $('idle').checked && now()-pausedSince>120000 && $('shade').hidden){
   if(!sleeping){sleeping=true;releaseMic();$('clock').hidden=false}
   let s=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   if(s!==lastClock){lastClock=s;$('clock').textContent=s}
@@ -222,8 +295,12 @@ function tick(t){
  scheduleFrame();
 }
 let frameId,slow;
+function syncMusicView(){
+ clearTimeout(slow);cancelAnimationFrame(frameId);
+ if(!$('music').hidden&&!document.hidden){resize();tick(now())}
+}
 function scheduleFrame(){
- if(document.hidden)return;
+ if(document.hidden||$('music').hidden)return;
  if(sleeping||(!playing&&!mic&&!fading)){slow=setTimeout(()=>tick(now()),sleeping?1000:250)}
  else frameId=requestAnimationFrame(tick)
 }
@@ -235,12 +312,13 @@ document.addEventListener('visibilitychange',()=>{
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const random=()=>b64(crypto.getRandomValues(new Uint8Array(48)));
 $('login').onclick=async()=>{
+ const name=listenerName(),key=editing?.key||random();if(!name)return;
  const id=$('client').value.trim();
  if(!/^[a-zA-Z0-9]{32}$/.test(id)){msg('Enter the 32-character Spotify Client ID');return}
  const verifier=random(),state=random();
  const challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
- store.pending=JSON.stringify({id,verifier,state,when:Date.now()});
- const q=new URLSearchParams({client_id:id,redirect_uri:redirect,response_type:'code',scope:'user-read-playback-state user-modify-playback-state',state,code_challenge:challenge,code_challenge_method:'S256'});
+ store.pending=JSON.stringify({id,verifier,state,key,name,when:Date.now()});
+ const q=new URLSearchParams({client_id:id,show_dialog:'true',redirect_uri:redirect,response_type:'code',scope:'user-read-playback-state user-modify-playback-state',state,code_challenge:challenge,code_challenge_method:'S256'});
  location.href='https://accounts.spotify.com/authorize?'+q;
 };
 async function getToken(data,gen){
@@ -248,10 +326,14 @@ async function getToken(data,gen){
  if(!r.ok)throw Error('Spotify sign-in expired or rejected. Connect again.');
  const o=await r.json();
  if(gen!==session)throw Error('Session changed');
- store.client=data.client_id;
- store.access=o.access_token;
- if(o.refresh_token)store.refresh=o.refresh_token;
- store.until=Date.now()+1000*(o.expires_in-90);
+ if(!o.access_token)throw Error('Missing Spotify token');
+ const grant={client:data.client_id,access:o.access_token,until:Date.now()+1000*(o.expires_in-90)};
+ if(o.refresh_token)grant.refresh=o.refresh_token;
+ if(data.grant_type==='authorization_code'){
+   if(!grant.refresh)throw Error('Please authorize Spotify again.');
+   return grant
+ }
+ Object.assign(sp,grant);persist()
 }
 window.completeLogin=async function(query){
  try{
@@ -259,23 +341,30 @@ window.completeLogin=async function(query){
   if(!info||q.get('state')!==info.state||Date.now()-info.when>600000)throw Error('Sign-in timed out. Try again.');
   delete store.pending;
   if(!q.get('code'))throw Error('Spotify sign-in cancelled.');
-  session++;clearTimeout(timer);tokenTask=null;reading=writing=false;
-  await getToken({client_id:info.id,code:q.get('code'),redirect_uri:redirect,code_verifier:info.verifier,grant_type:'authorization_code'},session);
-  $('client').value=store.client;useLive();
- }catch(e){msg(e.message);setStatus(e.message)}
+  const grant=await getToken({client_id:info.id,code:q.get('code'),redirect_uri:redirect,code_verifier:info.verifier,grant_type:'authorization_code'},session);
+  if(!info.key||!info.name)throw Error('Please add this profile again.');
+  const profile={...grant,key:info.key,name:info.name};
+  const index=accounts.findIndex(p=>p.key===info.key);
+  if(index<0)accounts.push(profile);else accounts[index]=profile;
+  persist();activate(profile)
+ }catch(e){msg(e.message);setStatus(e.message);if(live)plan(1000)}
 };
 async function api(path,method='GET',retry=true){
+ const epoch=session;
  if(Date.now()<limited)throw Error('Spotify limit · Retry after '+new Date(limited).toLocaleTimeString());
- if(!store.access||Date.now()>=Number(store.until)){
-   if(!store.refresh)throw Error('Connect to Spotify again.');
-   if(!tokenTask)tokenTask=getToken({client_id:store.client,grant_type:'refresh_token',refresh_token:store.refresh},session).finally(()=>tokenTask=null);
+ if(!sp.access||Date.now()>=Number(sp.until)){
+   if(!sp.refresh)throw Error('Connect to Spotify again.');
+   if(!tokenTask)tokenTask=getToken({client_id:sp.client,grant_type:'refresh_token',refresh_token:sp.refresh},session).finally(()=>{if(epoch===session)tokenTask=null});
    await tokenTask;
+   if(epoch!==session)throw Error('Session changed');
  }
- const r=await fetch('https://api.spotify.com/v1/me/player'+path,{method,headers:{Authorization:'Bearer '+store.access},signal:AbortSignal.timeout(11000)});
- if(r.status===401&&retry){store.until=0;return api(path,method,false)}
+ const r=await fetch('https://api.spotify.com/v1/me/player'+path,{method,headers:{Authorization:'Bearer '+sp.access},signal:AbortSignal.timeout(11000)});
+ if(epoch!==session)throw Error('Session changed');
+ if(r.status===401&&retry){sp.until=0;return api(path,method,false)}
  if(r.status===429){
-  limited=Date.now()+1000*(1+(Number(r.headers.get('Retry-After'))||90));store.blocked=limited;
-  if((await r.text()).includes('QUOTA_EXCEEDED'))store.quota='1';
+  limited=Date.now()+1000*(1+(Number(r.headers.get('Retry-After'))||90));sp.blocked=limited;
+  if((await r.text()).includes('QUOTA_EXCEEDED')&&epoch===session)sp.quota='1';
+  if(epoch===session)persist();
   throw Error('Spotify limit · Retry after '+new Date(limited).toLocaleTimeString())
  }
  if(r.status===403)throw Error('Access denied. Check Premium and Spotify app access.');
@@ -285,7 +374,7 @@ async function api(path,method='GET',retry=true){
 }
 function plan(ms){
  clearTimeout(timer);
- if(live&&!document.hidden&&store.quota!=='1')timer=setTimeout(poll,Math.max(ms,limited-Date.now()));
+ if(live&&!document.hidden&&sp.quota!=='1')timer=setTimeout(poll,Math.max(ms,limited-Date.now()));
 }
 async function poll(){
  if(!live||reading||writing){plan(1000);return}
@@ -298,14 +387,14 @@ async function poll(){
   setStatus(p?.item?'Spotify · '+(p.device?.name||'Active device'):'Start Spotify playback on your phone or speaker.');
   let remaining=(item?.duration_ms||0)-position();
   delay=playing?Math.min(6500,Math.max(1800,remaining+500)):item?14000:22000;
-  const preload=onlineLyricsEnabled();
+  const preload=lyricsLookupEnabled();
   const early=preload && !askedEarly && remaining>27000;
   if(item&&playing&&(early||remaining<=27000)&&repeat!=='track'&&($('preview').checked||preload)&&!queueAsked){
    if(early)askedEarly=true;else queueAsked=true;
    let queue;
-   try{queue=await api('/queue')}catch(e){setStatus(e.message);return}
+   try{queue=await api('/queue')}catch(e){if(gen===session)setStatus(e.message);return}
    const next=queue?.queue?.[0];
-   if(gen===session&&next&&(!queue.currently_playing||queue.currently_playing.uri===item.uri)){
+   if(gen===session&&item&&next&&(!queue.currently_playing||queue.currently_playing.uri===item.uri)){
     if(preload)warmSong(next,true);
     if(!early)upcoming=next.name+' · '+artists(next);
    }
@@ -318,15 +407,16 @@ async function poll(){
  }finally{if(gen===session){reading=false;plan(delay)}}
 }
 function useLive(){
+ cancelLookups();
  live=true;store.live='1';session++;reading=writing=false;tokenTask=null;closePanel();
  update(null,false,0);setStatus('Checking Spotify…');
- if(store.quota==='1'&&Date.now()>=limited)delete store.quota;
- if(store.quota==='1'){msg('Quota exceeded. Reopen after '+new Date(limited).toLocaleString());return}
+ if(sp.quota==='1'&&Date.now()>=limited)delete sp.quota;
+ if(sp.quota==='1'){msg('Quota exceeded. Reopen after '+new Date(limited).toLocaleString());return}
  plan(10)
 }
 function applyMinimal(){
  document.body.classList.toggle('minimal',minimal);
- $('minimal').checked=minimal;
+ $('exitMinimal').hidden=!minimal;
  const sleeve=$('sleeve');
  if(minimal){
    sleeve.setAttribute('role','button');sleeve.tabIndex=0;
@@ -336,33 +426,39 @@ function applyMinimal(){
  }
  dragging=false;
  resize();
- if(currentCue)fitLine();
 }
-$('minimal').onchange=()=>{
- minimal=$('minimal').checked;store.minimal=minimal?'1':'0';applyMinimal();
+$('minimal').onclick=$('exitMinimal').onclick=()=>{
+ minimal=!minimal;store.minimal=minimal?'1':'0';applyMinimal();closePanel();
+ if(minimal)msg('Tap the album cover to exit minimalist mode');
 };
 $('sleeve').onclick=()=>{if(minimal)openPanel()};
 $('sleeve').onkeydown=e=>{if(minimal&&['Enter',' '].includes(e.key)){e.preventDefault();openPanel()}};
 $('roomMic').onchange=()=>{if($('roomMic').checked!==!!mic)$('mic').click()};
 applyMinimal();
+function selectPane(name){
+ for(const button of $('tabs').children){
+   const selected=button.dataset.pane===name;
+   button.setAttribute('aria-pressed',String(selected));
+   $(button.dataset.pane+'Pane').hidden=!selected;
+ }
+ $('preferences').scrollTop=0;
+}
+for(const button of $('tabs').children)button.onclick=()=>selectPane(button.dataset.pane);
 function openPanel(){
+ profiles();selectPane($('lights').hidden?'spotify':'hue');
  $('roomMic').checked=!!mic;
  $('shade').hidden=false;
  if(!live)setStatus('Silent demo · No music playback.');
  $('demo').textContent=live?'Use demo':'Restart demo';
- $('logout').hidden=!store.refresh;
- $('login').textContent=store.refresh&&$('client').value===store.client&&!live?'Resume':'Connect'
 }
-function closePanel(){$('shade').hidden=true;wake()}
-$('client').oninput=()=>$('login').textContent='Connect';
+function closePanel(){$('picker').hidden=true;$('shade').hidden=true;wake()}
 const beginLogin=$('login').onclick;
-$('login').onclick=()=>{if($('login').textContent==='Resume'&&store.refresh){useLive();return}beginLogin().catch(e=>msg(e.message))};
+$('login').onclick=()=>beginLogin().catch(e=>msg(e.message));
 $('clock').onclick=wake;$('close').onclick=closePanel;$('settings').onclick=openPanel;
 $('shade').onclick=e=>{if(e.target===$('shade'))closePanel()};
 $('source').onclick=()=>{if(live&&item?.external_urls?.spotify?.startsWith('https://open.spotify.com/'))location.href=item.external_urls.spotify;else openPanel()};
 $('demo').onclick=uiDemo;
-$('logout').onclick=()=>{for(const k of ['client','access','refresh','until','pending'])delete store[k];$('client').value='';uiDemo();msg('Signed out on this device')};
-$('redirect').textContent=redirect;$('client').value=store.client||'';
+$('redirect').textContent=redirect;$('client').value=sp.client||'';
 $('fullscreen').hidden=android;
 $('fullscreen').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();closePanel()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel()});
@@ -370,8 +466,8 @@ for(let id of ['idle','preview','animate']){
  if(store[id]!=null)$(id).checked=store[id]==='1';
  $(id).onchange=()=>store[id]=$(id).checked?'1':'0'
 }
-setupLyrics();setupLibrary();
+setupLyrics();setupLibrary();setupFolder();
 if(location.search&&!android){
- const query=location.search;history.replaceState({},'',location.pathname);uiDemo();completeLogin(query);
-}else if(live&&store.refresh)useLive();else uiDemo();
+ const query=location.search;history.replaceState({},'',location.pathname);if(live&&sp.refresh)useLive();else uiDemo();completeLogin(query);
+}else if(live&&sp.refresh)useLive();else uiDemo();
 scheduleFrame();

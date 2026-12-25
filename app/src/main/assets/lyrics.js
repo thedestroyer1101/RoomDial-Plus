@@ -113,8 +113,8 @@ function fitLine(){
  }
 }
 function renderLyrics(p){
- if(lyricTrack!==item?.name+'|'+(item?.uri||item?.id) || lyricLive!==live){
-  lyricTrack=item?.name+'|'+(item?.uri||item?.id);lyricLive=live;
+ if(lyricTrack!==trackKey(item) || lyricLive!==live){
+  lyricTrack=trackKey(item);lyricLive=live;
   lyricRows=[];activeCueIdx=-1;activeLineEnd=0;activePhraseEnd=0;activeNextStart=0;
   if(item && $('showLyrics').checked){
    if(!live)lyricRows=samples[index];
@@ -225,11 +225,11 @@ function renderLyrics(p){
 function setupLyrics(){
  const toggle=$('showLyrics'),files=$('lrcFiles'),status=$('lrcStatus');
  const keys=()=>Object.keys(store).filter(k=>k.startsWith(lrcPrefix));
- const refresh=(note='')=>{lyricTrack=null;status.textContent=note+keys().length+' saved locally · Artist - Title.lrc'};
+ const refresh=(note='')=>{lyricTrack=null;status.textContent=note+keys().length+' imported · LRC, YAML or TTML · 256 KiB per file'};
  toggle.checked=store.showLyrics!=='0';
  $('catalog').checked=store.lookup==='1';
- $('catalog').onchange=()=>{store.lookup=$('catalog').checked?'1':'0';warmCurrent()};
- toggle.onchange=()=>{store.showLyrics=toggle.checked?'1':'0';warmCurrent();refresh()};
+ $('catalog').onchange=()=>{store.lookup=$('catalog').checked?'1':'0';cancelLookups();memory.clear();missMemory.clear();refresh();warmCurrent()};
+ toggle.onchange=()=>{store.showLyrics=toggle.checked?'1':'0';cancelLookups();refresh();warmCurrent()};
  $('importLrc').onclick=()=>files.click();
  files.onchange=async()=>{
   let ok=0,skip=0;
@@ -239,7 +239,7 @@ function setupLyrics(){
     importTimed(file,await file.text());ok++;
    }catch{skip++}
   }
-  files.value='';refresh(ok+' imported, '+skip+' skipped. ');
+  files.value='';refresh(ok+' imported, '+skip+' skipped. ');warmCurrent();
  };
  let armed=false;
  $('forgetLrc').onclick=()=>{

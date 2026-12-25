@@ -1,0 +1,46 @@
+RoomDial 1.0    |    Quick start
+
+ANDROID
+If your phone runs the multifunction 0.14 build, open RoomDial.apk and choose
+Update. Keep that installation in place to preserve profiles and Hue pairing.
+If Android reports a signature mismatch, stop. The standalone Spotify APK uses
+another certificate. Uninstalling erases app data. See README.md for options.
+
+NAVIGATION
+Swipe up from music for Lighting and again for Selfie. Swipe down to reverse.
+Start swipes away from sliders. Tap the three dots for settings.
+
+SPOTIFY
+Select Spotify > Add profile. Give each listener a name and enter their Spotify
+Client ID. Each person signs in separately, even when sharing one developer app.
+Android redirect    roomdial-wall://callback
+PC redirect         http://127.0.0.1:8765/
+Play a track on your usual phone and speaker. Tap a profile to switch.
+The icon left of the microphone enters minimalist mode. Tap the cover to exit.
+
+LYRICS
+Select Lyrics > Import lyrics or Choose folder for local timed text.
+Online LRCLIB lookup is optional and off by default. Enabling it sends track
+titles and first artists to LRCLIB for the current and queued tracks.
+
+LIGHTING
+For a phone and bridge on separate networks, choose Hue > Hue Cloud. Use the
+Hue account linked to the bridge. Enter the current Hue developer secret only
+in the Android prompt. If local access works, you can use Local Bridge instead.
+Select Rooms and zones to choose which ones appear. Swipe sideways on Lighting
+or use the arrows. Select a scene for each room to restore it on power-up.
+
+SELFIE
+Allow camera access when prompted. DATE adds the stamp. 3 SEC sets a timer.
+Find photos under Pictures/RoomDial on Android 10+. Leaving releases the camera.
+
+PC PREVIEW
+Extract the whole ZIP. With Python 3.9+ installed, double-click Start_PC.cmd
+on Windows or run python3 preview.py on macOS or Linux. Open the PC redirect
+above in Chrome or Edge. Keep the terminal open. PC lighting is simulated.
+The Android app runs independently of the PC.
+
+KEEP THIS FOLDER
+The Android Studio project, shared interface, setup instructions, privacy notes
+and browser tests are included. Read README.md for build and setup details.
+The private signing key is kept separate from the source.

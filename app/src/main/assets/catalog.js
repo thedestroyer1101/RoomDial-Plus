@@ -103,7 +103,7 @@ async function catalogFetch(url,signal,method='GET'){
  const headers={};
  if(new URL(url).origin==='https://lrclib.net'){
   if(!projectURL)throw Error('No public project URL configured');
-  headers['Lrclib-Client']='RoomDial v0.1 ('+projectURL+')';
+  headers['Lrclib-Client']='RoomDial v1.0 ('+projectURL+')';
   if(lrclibAppId)headers['Lrclib-App-Id']=lrclibAppId;
  }
  const r=await fetch(url,{method,signal,headers,credentials:'omit',referrerPolicy:'no-referrer'});

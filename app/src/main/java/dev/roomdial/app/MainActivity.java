@@ -10,13 +10,13 @@ import android.webkit.*;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import java.io.*;
-import java.util.Arrays;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     static final String HOST="appassets.androidplatform.net";
     static final String PAGE="https://"+HOST+"/index.html";
     WebView view;
+    Cloud cloud; Uri hueCallback;
     PermissionRequest pending;
     private static final int READ=Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private String root(){return getPreferences(0).getString("lyricTree","");}
@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
         if(!old.isEmpty()&&!old.equals(value))try{
             getContentResolver().releasePersistableUriPermission(Uri.parse(old),READ);
         }catch(Exception ignored){}
-        if(PAGE.equals(view.getUrl()))view.evaluateJavascript("window.folderChanged("+!value.isEmpty()+")",null);
+        if(PAGE.equals(view.getUrl()))view.evaluateJavascript("window.folderChanged && window.folderChanged("+!value.isEmpty()+")",null);
     }
     private WebResourceResponse folderRead(Uri request){
         org.json.JSONArray files=new org.json.JSONArray();
@@ -38,11 +38,11 @@ public class MainActivity extends Activity {
                 Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
                 try(android.database.Cursor c=getContentResolver().query(children,new String[]{
                     DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null)){
-                    while(c!=null && c.moveToNext() && files.length()<12){
+                    while(c!=null && c.moveToNext() && files.length()<8){
                         String name=c.getString(1);
                         if(name==null)continue;
                         String stem=name.replaceFirst("(?i)([.]lyricsfile)?[.](yaml|yml|lyricsfile|ttml|lrc)$","");
-                        if(stem.equals(name)||(!stem.equalsIgnoreCase(key)&&!stem.equals(id)))continue;
+                        if(stem.equals(name)||(!stem.equalsIgnoreCase(key)&&!stem.equalsIgnoreCase(request.getQueryParameter("full"))&&!stem.equals(id)))continue;
                         Uri file=DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0));
                         try(InputStream in=getContentResolver().openInputStream(file)){
                             ByteArrayOutputStream b=new ByteArrayOutputStream();
@@ -57,8 +57,10 @@ public class MainActivity extends Activity {
         return new WebResourceResponse("application/json","UTF-8",new ByteArrayInputStream(files.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
     ValueCallback<Uri[]> picker;
+    Photos photos;
     public void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==19){photos.picked(result==RESULT_OK&&data!=null?data.getData():null);return;}
         if(code==32){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null)try{
                 getContentResolver().takePersistableUriPermission(data.getData(),READ);
@@ -96,6 +98,9 @@ public class MainActivity extends Activity {
         setContentView(view);
         WebSettings s=view.getSettings();
         s.setJavaScriptEnabled(true);
+        photos=new Photos(this);view.addJavascriptInterface(photos,"Photos");
+        cloud=new Cloud(this); view.addJavascriptInterface(cloud,"HueCloud");
+        view.addJavascriptInterface(new Hue(this),"Hue");
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
@@ -140,11 +145,15 @@ public class MainActivity extends Activity {
                 return true;
             }
             public void onPermissionRequest(PermissionRequest req){
-                if(!HOST.equals(req.getOrigin().getHost()) || !"https".equals(req.getOrigin().getScheme()) ||
-                   !Arrays.asList(req.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) || pending!=null){req.deny();return;}
-                if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)
-                    req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                else{pending=req;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},7);}
+                String[] resources=req.getResources();
+                if(!HOST.equals(req.getOrigin().getHost())||!"https".equals(req.getOrigin().getScheme())||
+                   resources.length!=1||pending!=null){req.deny();return;}
+                String permission;
+                if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resources[0]))permission=Manifest.permission.CAMERA;
+                else if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resources[0]))permission=Manifest.permission.RECORD_AUDIO;
+                else{req.deny();return;}
+                if(checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED)req.grant(resources);
+                else{pending=req;requestPermissions(new String[]{permission},7);}
             }
             public void onPermissionRequestCanceled(PermissionRequest r){if(pending==r)pending=null;}
         });
@@ -153,24 +162,25 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code,String[] p,int[] results){
         super.onRequestPermissionsResult(code,p,results);
         if(code==7 && pending!=null){
-            if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)pending.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)pending.grant(pending.getResources());
             else pending.deny();
             pending=null;
         }
     }
     void receive(Intent i){
         Uri u=i.getData();
+        if(u!=null && "roomdial-wall".equals(u.getScheme()) && "hue-callback".equals(u.getAuthority()) && u.isHierarchical()){hueCallback=u;deliver();return;}
         if(u!=null && "roomdial-wall".equals(u.getScheme()) && "callback".equals(u.getHost())){
             callback=u.getEncodedQuery();deliver();
         }
     }
     public void onNewIntent(Intent i){super.onNewIntent(i);receive(i);}
-    void deliver(){if(ready && callback!=null){
+    void deliver(){if(ready && hueCallback!=null){cloud.callback(hueCallback);hueCallback=null;}if(ready && callback!=null){
         view.evaluateJavascript("window.completeLogin("+JSONObject.quote(callback)+")",null);callback=null;
     }}
     public void onWindowFocusChanged(boolean on){super.onWindowFocusChanged(on);if(on)bars();}
-    public void onPause(){view.evaluateJavascript("window.releaseMic && window.releaseMic()",null);view.onPause();super.onPause();}
+    public void onPause(){view.evaluateJavascript("window.pauseSelfie && window.pauseSelfie();window.releaseMic && window.releaseMic()",null);view.onPause();super.onPause();}
     public void onResume(){super.onResume();view.onResume();}
-    public void onBackPressed(){view.evaluateJavascript("window.closePanel && window.closePanel()",null);}
-    public void onDestroy(){view.destroy();super.onDestroy();}
+    public void onBackPressed(){view.evaluateJavascript("window.dashboardBack && window.dashboardBack()",null);}
+    public void onDestroy(){if(picker!=null)picker.onReceiveValue(null);view.destroy();super.onDestroy();}
 }

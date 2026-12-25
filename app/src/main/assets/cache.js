@@ -5,8 +5,14 @@ const memory=new Map(),missMemory=new Map(),inFlight=new Map(),controllers=new M
 let askedEarly=false,epoch=0,dbReady,lastMissCount=0;
 const onlineLyricsEnabled=()=>$('catalog').checked&&$('showLyrics').checked;
 const trackKey=s=>'track:'+(s?.id||s?.uri||[s?.name,artists(s),s?.duration_ms].join('|'));
+function cancelLookups(){
+ epoch++;
+ for(const c of controllers.values())c.abort();
+ controllers.clear();inFlight.clear();askedEarly=false;
+ $('catalogStatus').textContent='';
+}
 function readyLyrics(song){
- const own=localRows(song),auto=memory.get(trackKey(song));
+ const own=localRows(song),auto=lyricsLookupEnabled()&&memory.get(trackKey(song));
  return own.length && (wordRows(own)||!auto||!wordRows(auto))?own:auto||own;
 }
 function transact(names,mode,fn){
@@ -43,7 +49,7 @@ async function saveFile(key,file,token){
    const data=e.target.result||{key:'totals',size:0,count:0};
    data.size+=bytes.length-(old.result?.bytes?.length||0);
    if(!old.result)data.count++;
-   s.put({key,name:file.name,bytes,time:Date.now()});
+   s.put({key,name:file.name,local:!!file.local,bytes,time:Date.now()});
    function finish(){
     s.put(data);
     totalsData=data;
@@ -66,7 +72,7 @@ function cachedFile(key){
  return transact('files','readwrite',(s,done)=>{
   s.get(key).onsuccess=e=>{
    const r=e.target.result;
-   if(r?.bytes){r.time=Date.now();s.put(r);done({name:r.name,text:new TextDecoder().decode(r.bytes)})}
+   if(r?.bytes){r.time=Date.now();s.put(r);done({name:r.name,local:!!r.local,text:new TextDecoder().decode(r.bytes)})}
   };
  });
 }
@@ -112,7 +118,7 @@ async function loadSong(song,token){
  const key=trackKey(song);
  let hit;
  try{hit=await cachedFile(key)}catch{}
- if(hit){
+ if(hit&&(hit.local?folderEnabled():onlineLyricsEnabled())){
   try{
    const rows=importTimed(hit,hit.text,true);
    if(token!==epoch)return {status:'stale'};
@@ -120,12 +126,27 @@ async function loadSong(song,token){
    return {status:'hit',kind:wordRows(rows)?'word':'line',cached:true};
   }catch{}
  }
+ if(token!==epoch)return {status:'stale'};
+ if(folderEnabled()){
+  try{
+   const file=await folderSong(song);
+   if(token!==epoch)return {status:'stale'};
+   if(file){
+    rememberRows(key,file.rows);
+    try{await saveFile(key,file,token)}catch{msg('Cache unavailable · using memory')}
+    return file;
+   }
+  }catch{if(token===epoch)folderUi('Folder permission expired. Choose the folder again.')}
+ }
+ if(token!==epoch||!onlineLyricsEnabled())return {status:token===epoch?'miss':'stale',reason:'no local match'};
  let miss;
  try{miss=await cachedMiss(key)}catch{}
  if(miss){
+  if(token!==epoch)return {status:'stale'};
   missMemory.set(key,miss);
   return {status:'miss',reason:miss.reason,cached:true};
  }
+ if(token!==epoch||!onlineLyricsEnabled())return {status:'stale'};
  const controller=new AbortController();
  controllers.set(key,controller);
  const timeout=setTimeout(()=>controller.abort(),18000);
@@ -152,7 +173,7 @@ async function loadSong(song,token){
  return res;
 }
 async function warmSong(song,next=false){
- if(!song||song.type==='episode'||!onlineLyricsEnabled())return;
+ if(!song||song.type==='episode'||!lyricsLookupEnabled())return;
  const key=trackKey(song),token=epoch;
  const local=localRows(song);
  if(wordRows(local)){
@@ -167,20 +188,20 @@ async function warmSong(song,next=false){
   return;
  }
  const cachedM=missMemory.get(key);
- if(cachedM){
+ if(cachedM&&!folderEnabled()){
   if(cachedM.expiresAt>Date.now()){
    if(!next)$('catalogStatus').textContent=describeResult(song,{status:'miss',reason:cachedM.reason,cached:true},false);
    return;
   }
   missMemory.delete(key);
  }
- if(!next)$('catalogStatus').textContent='Searching LRCLIB for '+song.name+'…';
+ if(!next)$('catalogStatus').textContent='Checking lyrics for '+song.name+'…';
  if(!inFlight.has(key))inFlight.set(key,loadSong(song,token));
  try{
   const res=await inFlight.get(key);
-  if(token===epoch&&res.status!=='stale'&&res.status!=='aborted'){
+  if(token===epoch&&(next||trackKey(item)===key)&&res.status!=='stale'&&res.status!=='aborted'){
    const text=describeResult(song,res,next);
-   if(text)$('catalogStatus').textContent=text;
+   $('catalogStatus').textContent=text;
   }
  }catch{
   if(token===epoch)$('catalogStatus').textContent=(next?'Next · ':'Current · ')+song.name+' · LRCLIB unavailable';
@@ -188,15 +209,13 @@ async function warmSong(song,next=false){
 }
 function warmCurrent(){
  askedEarly=false;
- if(!onlineLyricsEnabled()){$('catalogStatus').textContent='';return}
+ if(!lyricsLookupEnabled()){$('catalogStatus').textContent='';return}
  if(!live||!item){$('catalogStatus').textContent='Waiting for a Spotify track';return}
  warmSong(item);
 }
 async function resetCache(){
- epoch++;
- for(const c of controllers.values())c.abort();
- controllers.clear();
- memory.clear();missMemory.clear();inFlight.clear();lyricTrack=null;askedEarly=false;
+ cancelLookups();
+ memory.clear();missMemory.clear();lyricTrack=null;
  await transact(['files','misses'],'readwrite',([files,misses])=>{files.clear();misses.clear()});
  await stats();
 }
@@ -211,6 +230,6 @@ function setupLibrary(){
   };
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
  });
- $('clearCache').onclick=()=>resetCache().then(()=>{msg('Cache cleared');warmCurrent()}).catch(()=>msg('Cache unavailable'));
+ $('clearCache').onclick=()=>resetCache().then(()=>{msg('Cache cleared')}).catch(()=>msg('Cache unavailable'));
  stats().catch(()=>msg('Cache unavailable'));
 }

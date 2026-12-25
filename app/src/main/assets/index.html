@@ -1,13 +1,14 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://*.scdn.co https://*.spotifycdn.com; connect-src https://accounts.spotify.com https://api.spotify.com https://lrclib.net; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://*.scdn.co https://*.spotifycdn.com; connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://lrclib.net; style-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; base-uri 'none'">
 <title>RoomDial</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <div id="wash"></div>
-<main>
+<main id="music">
 <div id="sleeve"><img id="art" src="dusk.webp" alt="Album cover"></div>
 <section>
 <header><span id="label">NOW PLAYING</span><span id="source">DEMO</span><div class="spacer"></div>
+<button id="minimal" aria-label="Minimalist mode" title="Minimalist mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4M9 12h6"/></svg></button>
 <button id="mic" aria-label="Room microphone"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button>
 <button id="settings" aria-label="Settings"><svg viewBox="0 0 24 24" class="solid"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg></button></header>
 <div id="info"><h1><span id="title">Night Drive</span></h1><div id="credits"><div id="byline"><div id="artist">Lena Vale</div><div id="album"></div></div><div id="up" hidden><div id="upText"><span id="upScroll"></span></div></div></div></div>
@@ -20,27 +21,87 @@
 <button id="next" aria-label="Next"><svg class="solid" viewBox="0 0 24 24"><path d="M17 4h3v16h-3zM4 4l13 8-13 8z"/></svg></button>
 <button id="repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M3 12v-2a4 4 0 0 1 4-4h13m-3-3 3 3-3 3m4 3v2a4 4 0 0 1-4 4H4m3-3-3 3 3 3"/></svg><small id="one" hidden>1</small></button>
 </nav></section></main>
+<main id="lights" hidden>
+<button id="power" aria-label="Room power">
+<svg viewBox="0 0 300 300" class="land" aria-hidden="true">
+<circle cx="205" cy="100" r="54" fill="#fff5ce" opacity=".72"/>
+<path d="M0 143 Q45 110 112 148 T300 124 V300H0" fill="#221637" opacity=".35"/>
+<path d="M0 219 C100 209 155 135 300 155V300H0" fill="#180f2c" opacity=".55"/>
+<path d="M0 180 Q50 168 170 222 T300 216V300H0" fill="#100d21" opacity=".8"/>
+</svg>
+<span><svg viewBox="0 0 24 24"><path d="M12 2v9M6.5 5.5a9 9 0 1 0 11 0"/></svg></span>
+<b id="pstate"></b></button>
+<section>
+<header>LIGHTING <em id="link"></em><div class="spacer"></div><button id="options" aria-label="Settings"></button></header>
+<div><h1 id="room"></h1><div id="scene"></div></div>
+<div id="dim"><input type="range" min="1" max="100" id="level" aria-label="Brightness"><output id="percent"></output></div>
+<nav><button id="backroom" aria-label="Previous room"></button><button id="choose">Scenes</button><button id="nextroom" aria-label="Next room"></button></nav>
+</section></main>
+<div id="picker" hidden><article><div class="row"><h2>Scenes</h2><button id="done">Close</button></div><div id="choices"></div></article></div>
+<main id="selfie" hidden>
+<div id="finder">
+<canvas id="photo" width="0" height="0"></canvas>
+<div id="hud" hidden><b>● LIVE</b><span>4:3 &nbsp; VGA</span></div>
+<div id="camInfo"><strong>Selfie</strong><span id="camNote">Front camera</span><button id="retryCam" hidden>Start camera</button></div>
+<div id="count"></div>
+</div>
+<div id="camKeys">
+<div class="camRow"><b>DIGI <i>02</i></b><button id="leaveCam" aria-label="Close camera">×</button></div>
+<div id="capture"><button id="shutter" disabled aria-label="Take selfie"></button><small id="saveLabel">TAKE PHOTO</small></div>
+<div class="camRow"><button id="stampCam" aria-pressed="true">DATE</button><button id="timerCam" aria-pressed="false">3 SEC</button></div>
+</div>
+</main>
 <button id="clock" hidden aria-label="Wake dashboard"></button>
-<div id="shade" hidden><article>
-<div class="row"><h2>RoomDial 0.1</h2><button id="close" aria-label="Close">×</button></div>
-<label><input type="checkbox" id="minimal"> Minimalist mode</label>
-<p>Tap the album cover to reopen settings when controls are hidden.</p>
+<div id="shade" hidden><article role="dialog" aria-label="RoomDial settings">
+<div class="topbar">
+<div class="row"><h2>RoomDial <small>1.0</small></h2><button id="switchpage">Lighting</button><button id="openCam">Selfie camera</button><button id="close" aria-label="Close">×</button></div>
+<div id="tabs" aria-label="Settings categories">
+<button data-pane="spotify">Spotify</button><button data-pane="text">Lyrics</button><button data-pane="hue">Hue</button><button data-pane="display">Display</button>
+</div></div>
+<div id="preferences">
+<button id="exitMinimal" hidden>Exit minimalist mode</button>
+<div id="spotifyPane">
+<div class="row"><strong>Spotify profiles</strong><button id="addListener">Add profile</button></div>
+<div id="listeners"></div>
+<div id="profileForm" hidden>
+<input id="nickname" placeholder="Profile name" aria-label="Profile name" maxlength="22" autocomplete="off">
+<div class="row"><input id="client" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" aria-label="Spotify Client ID"><button id="login">Connect</button></div>
+<p>Register this redirect URI in Spotify</p><code id="redirect"></code>
+<p>Check the account shown by Spotify. Anyone at this display can select saved profiles and control playback.</p>
+<div class="row"><button id="rename">Rename</button><button id="remove">Remove</button><button id="cancelProfile">Cancel</button></div>
+</div>
+<div id="status"></div>
 <label><input type="checkbox" id="roomMic"> Room microphone</label>
-<label><input type="checkbox" id="showLyrics" checked> Show active lyric above spectrum</label>
+<label><input type="checkbox" id="animate" checked> Simulated spectrum in silent demo</label>
+<label><input type="checkbox" id="preview" checked> Show the next track in the last 20 seconds</label>
+<p id="privacy">The microphone measures room sound locally. No audio is stored or sent. Leaving the app turns it off.</p>
+<div class="row"><button id="demo">Use demo</button></div>
+</div>
+<div id="textPane" hidden>
+<label><input type="checkbox" id="showLyrics" checked> Show synced lyrics</label>
 <div class="row"><button id="importLrc">Import lyrics</button><button id="forgetLrc">Clear lyrics</button><input id="lrcFiles" hidden multiple type="file"></div>
 <p id="lrcStatus">Use timed files named Artist - Title.lrc</p>
-<div class="row"><button id="clearCache">Clear cache</button></div>
-<p id="cacheStats"></p>
+<div class="row" id="folderRow"><button id="folderPick">Choose folder</button><button id="folderOff" hidden>Disconnect</button></div>
+<p id="folderStatus"></p>
+<div class="row"><p id="cacheStats"></p><button id="clearCache">Clear cache</button></div>
 <label><input type="checkbox" id="catalog"> Fetch synced lyrics online from LRCLIB</label>
-<p>Shares track title, artist, album, and duration with LRCLIB when showing lyrics. Prefers word timing, falls back to line timing, skips unsynced tracks, and caches misses for 7 days. Manually imported files override online results.</p><p id="catalogStatus" role="status"></p>
-<div id="status"></div>
-<div class="row"><input id="client" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" aria-label="Spotify Client ID"><button id="login">Connect</button></div>
-<p>Register this exact redirect URI in your Spotify app</p><code id="redirect"></code>
-<div class="row"><button id="demo">Use demo</button><button id="logout">Sign out</button><button id="fullscreen">Full screen</button></div>
+<p>When enabled, LRCLIB receives the title and first artist of the current and next tracks. Word timing can replace line timing. Unavailable results expire after 7 days.</p><p id="catalogStatus" role="status"></p>
+
+</div>
+<div id="huePane" hidden>
+<div class="row"><strong>Philips Hue</strong><span id="connection"></span></div>
+<div id="method" hidden><label>Philips Hue <select id="mode"><option value="local">Local Bridge</option><option value="cloud">Hue Cloud</option></select></label><div id="remote" hidden><p>Use the Hue account linked to your Bridge. Enter your developer secret once on this phone. Sign in through your browser.</p><div class="row"><button id="signin">Sign in with Hue</button><button id="disconnect">Disconnect</button></div><p id="cloudStatus" role="status"></p></div></div>
+<div id="setup"><p>On your home Wi-Fi, enter the Hue Bridge IP and press its physical button before pairing.</p>
+<div class="row"><input id="ip" placeholder="Bridge IP" aria-label="Bridge IP" inputmode="decimal"><button id="pair">Pair</button><button id="forget">Forget</button></div></div>
+
+</div>
+<div id="displayPane" hidden>
+<label>Default screen <select id="home"><option value="music">Now Playing</option><option value="lights">Lighting</option></select></label>
+<label>Return after inactivity <select id="delay"><option value="0">Never</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option></select></label>
 <label><input type="checkbox" id="idle"> Dim to a clock after 2 minutes paused</label>
-<label><input type="checkbox" id="preview" checked> Show the next track in the last 20 seconds</label>
-<label><input type="checkbox" id="animate" checked> Simulated spectrum in silent demo</label>
-<p id="privacy">The microphone measures room sound locally. No audio is stored or sent. Leaving the app turns it off.</p>
+<button id="fullscreen">Full screen</button>
+<p>Swipe vertically through Now Playing, Lighting and Selfie. Swipe horizontally on Lighting to change rooms or zones.</p>
+</div></div>
 </article></div>
 <div id="toast" role="status" hidden></div>
-<script src="yaml.js"></script><script src="catalog.js"></script><script src="lyrics.js"></script><script src="cache.js"></script><script src="app.js"></script></body></html>
+<script src="yaml.js"></script><script src="catalog.js"></script><script src="lyrics.js"></script><script src="cache.js"></script><script src="folder.js"></script><script src="app.js"></script><script src="camera.js"></script><script src="hue.js"></script></body></html>
